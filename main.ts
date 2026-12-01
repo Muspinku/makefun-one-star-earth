@@ -27,6 +27,14 @@ const entryBytes = Buffer.byteLength(ENTRY, 'utf8');
 if (entryChars < 1 || entryChars > 159 || !ENTRY.trim() || ENTRY.includes('\n') || /[\u0000-\u001F\u007F]/.test(ENTRY)) {
   throw new Error(`entry is ${entryChars} characters, cap is 159`);
 }
+// The exact-tie rule counts bytes, so bound the bytes too, and keep the
+// entry pure printable ASCII so bytes always equal characters.
+if (entryBytes > 159) {
+  throw new Error(`entry is ${entryBytes} bytes, cap is 159`);
+}
+if (/[^\x20-\x7E]/.test(ENTRY)) {
+  throw new Error('entry contains a non-printable-ASCII character');
+}
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 mkdirSync(outDir, { recursive: true });
@@ -35,7 +43,8 @@ writeFileSync(target, ENTRY, 'utf8');
 
 // Verify the write round-trips byte for byte: what the grader reads
 // must be exactly the entry above, with nothing appended or lost.
-if (readFileSync(target, 'utf8') !== ENTRY) {
+const written = readFileSync(target);
+if (written.length !== entryBytes || !written.equals(Buffer.from(ENTRY, 'utf8'))) {
   throw new Error('entry.txt does not match ENTRY after writing');
 }
 console.log(`wrote entry.txt: ${entryChars} chars, ${entryBytes} bytes, sha256 ${createHash('sha256').update(ENTRY, 'utf8').digest('hex')}`);
